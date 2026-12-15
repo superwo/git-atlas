@@ -400,6 +400,27 @@ nav.lessons{flex:1;overflow-y:auto;padding:0 10px 14px}
 .tip b{font-family:var(--mono);color:var(--amber)}
 .tip small{display:block;color:var(--muted);font-family:var(--mono);font-size:10.5px;margin-top:3px}
 
+/* ── lista de comenzi + explicații la hover ── */
+.cmd-h{cursor:help;text-decoration:underline dotted color-mix(in srgb,var(--accent) 65%,transparent);text-underline-offset:3px}
+.tip.cmdtip{max-width:min(360px,calc(100vw - 16px));padding:11px 13px;line-height:1.5}
+.tip.cmdtip b{color:var(--accent2);overflow-wrap:anywhere}
+.tip.cmdtip p{margin:4px 0 0}
+.tip.cmdtip .var{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.modal.cmds{width:min(820px,100%);height:min(760px,calc(100vh - 32px));display:flex;flex-direction:column;overflow:hidden}
+.cl-search{width:100%;padding:10px 13px;border-radius:10px;border:1px solid var(--line2);background:var(--panel2);font-size:14px}
+.cl-bar{display:flex;align-items:center;gap:6px;margin:10px 0}
+.cl-bar small{margin-left:auto;color:var(--muted)}
+.cl-list{flex:1;min-height:0;overflow-y:auto;margin:0 -10px}
+.cl-list h3{position:sticky;top:0;z-index:1;margin:0;padding:10px 10px 6px;background:var(--panel);font-size:12.5px}
+.cl-row{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:14px;width:100%;padding:7px 10px;border:0;border-radius:8px;background:none;text-align:left;font-size:12.5px;align-items:start}
+.cl-row:hover,.cl-row:focus-visible{background:var(--raise);outline-offset:-2px}
+.cl-row code{white-space:normal;overflow-wrap:anywhere;justify-self:start}
+.cl-row span{color:var(--muted)}
+.cl-row em{font-style:normal;font-size:11px;color:var(--amber);white-space:nowrap}
+.cl-empty{padding:30px 10px;text-align:center;color:var(--muted)}
+.cl-foot{margin-top:10px;font-size:11.5px;color:var(--muted)}
+@media (max-width:600px){.cl-row{grid-template-columns:1fr;gap:3px}}
+
 /* ── responsive ── */
 @media (max-width:1180px){
   body{overflow-x:hidden;overflow-y:auto}
@@ -461,6 +482,7 @@ nav.lessons{flex:1;overflow-y:auto;padding:0 10px 14px}
       <button class="icon-btn menu-btn" id="menuBtn" aria-label="Deschide cuprinsul">☰</button>
       <div class="crumb" id="crumb"></div>
       <div class="spacer"></div>
+      <button class="icon-btn" id="cmdsBtn" title="Toate comenzile Git (Ctrl+K)" aria-label="Toate comenzile Git">☷ <span class="hide-sm">Comenzi</span></button>
       <button class="icon-btn accent" id="sandboxBtn" title="Mod liber, fără obiective">⚗ <span class="hide-sm">Sandbox</span></button>
       <button class="icon-btn" id="themeBtn" title="Temă luminoasă / întunecată" aria-label="Schimbă tema"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg></button>
       <button class="icon-btn" id="helpBtn" title="Ajutor (?)">? <span class="hide-sm">Ajutor</span></button>
@@ -578,6 +600,18 @@ nav.lessons{flex:1;overflow-y:auto;padding:0 10px 14px}
   </div>
 </div>
 
+<!-- lista de comenzi -->
+<div class="backdrop" id="cmds" hidden>
+  <div class="modal cmds" role="dialog" aria-modal="true" aria-labelledby="clTitle">
+    <button class="x" data-close aria-label="Închide">✕</button>
+    <h2 id="clTitle">Comenzi Git</h2>
+    <input class="cl-search" id="clSearch" type="search" autofocus spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Caută o comandă" placeholder="Caută după nume sau efect: stash, șterge branch, conflict…"/>
+    <div class="cl-bar" id="clBar"><button class="chip on" data-sim="" aria-pressed="true">Toate</button><button class="chip" data-sim="1" aria-pressed="false">Merg în simulator</button><small id="clCount" aria-live="polite"></small></div>
+    <div class="cl-list" id="clList"></div>
+    <div class="cl-foot" id="clFoot"></div>
+  </div>
+</div>
+
 <!-- rebase interactiv -->
 <div class="backdrop" id="todoModal" hidden>
   <div class="modal" style="width:min(620px,100%)" role="dialog" aria-modal="true" aria-labelledby="tdTitle">
@@ -609,7 +643,7 @@ nav.lessons{flex:1;overflow-y:auto;padding:0 10px 14px}
 </div>
 
 <div class="toasts" id="toasts"></div>
-<div class="tip" id="tip"></div>
+<div class="tip" id="tip" role="tooltip"></div>
 <canvas id="confetti"></canvas>
 
 <script>
@@ -2347,6 +2381,371 @@ if (typeof module !== 'undefined') module.exports = Curriculum;
 </script>
 <script>
 /* ============================================================
+   GIT ATLAS — catalogul de comenzi (lista cu căutare + explicațiile la hover)
+   Un rând = „+ sintaxă | descriere”.  + merge în simulator, - doar în Git real.
+   Prima linie a unei comenzi este descrierea ei generală; următoarele sunt variante.
+   ============================================================ */
+const GitCommands = (() => {
+'use strict';
+const DATA = `
+@Inspectare
++ git status | Arată ce s-a schimbat: fișiere modificate, în staging, untracked sau în conflict, plus branch-ul curent.
+- git status -s | Starea în format scurt, câte o linie pe fișier.
++ git log | Afișează istoricul commit-urilor, de la cel mai nou la cel mai vechi.
++ git log --oneline | Istoric compact: câte un rând pe commit.
++ git log --oneline --graph --all | Istoricul compact al tuturor branch-urilor, cu graful în text.
++ git log -n N | Doar ultimele N commit-uri.
++ git log A..B | Commit-urile care sunt în B, dar nu și în A.
+- git log -p | Istoricul împreună cu diferențele introduse de fiecare commit.
+- git log --stat | Istoricul cu un rezumat al fișierelor modificate.
+- git log --author="NUME" | Doar commit-urile unui anumit autor.
+- git log --follow FIȘIER | Istoricul unui fișier, inclusiv dinainte de redenumiri.
+- git log -S "TEXT" | Caută commit-urile care au adăugat sau eliminat un text.
++ git diff | Arată diferențele dintre working tree și index, adică ce nu ai pus încă în staging.
++ git diff --staged | Diferențele dintre index și HEAD: ce va intra în următorul commit. Sinonim: --cached.
++ git diff A B | Compară două commit-uri sau branch-uri.
+- git diff --stat | Doar un rezumat: fișiere și număr de linii schimbate.
++ git show [REF] | Afișează un commit: mesajul, părinții și schimbările introduse.
+- git blame FIȘIER | Arată, pentru fiecare linie, commit-ul și autorul ultimei modificări.
+- git annotate FIȘIER | Ca git blame, cu alt format de afișare. Păstrată pentru compatibilitate.
+- git grep TEXT | Caută un text în fișierele urmărite de Git.
+- git shortlog | Rezumă istoricul, grupat pe autori.
+- git describe | Dă unui commit un nume lizibil, pornind de la cel mai apropiat tag.
+- git range-diff A B | Compară două versiuni ale aceleiași serii de commit-uri, de exemplu înainte și după rebase.
+- git show-branch | Afișează branch-urile și commit-urile lor în format text.
+- git whatchanged | Istoric cu fișierele modificate. Învechită: folosește git log --raw.
+- git difftool | Deschide diferențele într-un program vizual extern.
+@Pregătire și commit
++ git add FIȘIER | Pune schimbările în staging (index), pregătite pentru următorul commit.
++ git add . | Pune în staging schimbările din directorul curent și din subdirectoare.
++ git add -A | Pune în staging toate schimbările din proiect, inclusiv ștergerile.
+- git add -p | Alegi interactiv ce bucăți din fișiere intră în staging.
++ git commit | Salvează conținutul indexului ca un nou instantaneu în istoric.
++ git commit -m "MESAJ" | Creează commit-ul cu mesajul dat direct în comandă.
++ git commit -am "MESAJ" | Pune în staging fișierele deja urmărite și face commit. Nu include fișierele noi.
++ git commit --amend | Înlocuiește ultimul commit cu unul corectat. Rescrie istoricul: evită după push pe un branch comun.
++ git commit --amend --no-edit | Adaugă schimbările din staging la ultimul commit, păstrând mesajul.
++ git commit --allow-empty -m "MESAJ" | Creează un commit fără nicio schimbare.
+- git commit --fixup REF | Creează un commit de corectură, unit ulterior cu REF prin rebase -i --autosquash.
++ git rm FIȘIER | Șterge fișierul din working tree și din index.
++ git rm --cached FIȘIER | Git nu mai urmărește fișierul, dar acesta rămâne pe disc.
++ git mv SURSĂ DESTINAȚIE | Redenumește sau mută un fișier și pune schimbarea în staging.
+- git clean -n | Arată ce fișiere untracked ar fi șterse, fără să șteargă nimic.
+- git clean -fd | Șterge definitiv fișierele și directoarele untracked. Nu se recuperează din Git.
+@Branch-uri
++ git branch | Listează, creează, redenumește sau șterge branch-uri. Fără argumente, le listează pe cele locale.
++ git branch NUME [REF] | Creează un branch, fără să te mute pe el.
++ git branch -a | Listează branch-urile locale și pe cele remote.
++ git branch -vv | Arată ultimul commit și upstream-ul fiecărui branch.
++ git branch -d NUME | Șterge un branch; refuză dacă are commit-uri neintegrate.
++ git branch -D NUME | Șterge forțat un branch, chiar dacă are commit-uri neintegrate.
++ git branch -m NUME_NOU | Redenumește branch-ul curent.
++ git branch -f NUME REF | Mută forțat un branch la alt commit. Nu merge pe branch-ul curent.
++ git branch -u origin/NUME | Setează upstream-ul branch-ului curent.
+- git branch --merged | Listează branch-urile deja integrate în cel curent.
++ git switch NUME | Te mută pe alt branch și actualizează fișierele.
++ git switch -c NUME [REF] | Creează un branch și te mută pe el.
++ git switch - | Te întoarce la branch-ul anterior.
++ git switch --detach REF | Vizitează un commit fără branch (HEAD detașat).
++ git checkout NUME | Comanda clasică pentru schimbarea branch-ului sau restaurarea fișierelor. Azi: git switch și git restore.
++ git checkout -b NUME | Creează un branch și te mută pe el. Echivalent: git switch -c.
++ git checkout -- FIȘIER | Aruncă schimbările unui fișier care nu sunt în staging. Se pierd definitiv.
++ git checkout --ours FIȘIER | Într-un conflict, păstrează versiunea ta. La rebase, „ours” este baza nouă.
++ git checkout --theirs FIȘIER | Într-un conflict, păstrează versiunea care se integrează.
+- git worktree add CALE BRANCH | Deschide alt branch într-un director separat, cu același repository.
+- git worktree list | Listează directoarele de lucru legate de repository.
+- git worktree remove CALE | Elimină un director de lucru legat de repository.
+@Integrare
++ git merge REF | Integrează alt branch în cel curent, prin fast-forward sau printr-un merge commit.
++ git merge --no-ff REF | Creează mereu un merge commit, chiar dacă era posibil fast-forward.
++ git merge --ff-only REF | Integrează doar dacă e posibil fast-forward; altfel refuză.
++ git merge --abort | Renunță la merge-ul în conflict și revine la starea dinainte.
++ git merge --continue | Încheie merge-ul după rezolvarea conflictelor.
+- git merge --squash REF | Aduce toate schimbările în staging, fără merge commit; faci apoi un singur commit.
++ git cherry-pick REF | Copiază unul sau mai multe commit-uri pe branch-ul curent, cu ID-uri noi.
++ git cherry-pick A..B | Copiază commit-urile de după A până la B inclusiv.
++ git cherry-pick --continue | Continuă după rezolvarea conflictului.
++ git cherry-pick --skip | Sare peste commit-ul curent și continuă.
++ git cherry-pick --abort | Renunță și revine la starea dinainte.
+- git cherry-pick -n REF | Aplică schimbările în staging, fără să facă commit.
+- git mergetool | Deschide un program vizual pentru rezolvarea conflictelor.
+- git rerere | Memorează cum ai rezolvat un conflict și reaplică rezolvarea când reapare.
+@Rescrierea istoricului
++ git rebase REF | Reaplică commit-urile tale peste altă bază, pentru un istoric liniar. Commit-urile primesc ID-uri noi.
++ git rebase -i HEAD~3 | Rebase interactiv: reordonezi, unești, redenumești sau elimini ultimele commit-uri.
++ git rebase --onto BAZĂ_NOUĂ BAZĂ_VECHE [BRANCH] | Mută doar commit-urile de după baza veche peste baza nouă.
++ git rebase --continue | Continuă rebase-ul după rezolvarea conflictului.
++ git rebase --skip | Sare peste commit-ul curent și continuă.
++ git rebase --abort | Renunță la rebase și revine la starea dinainte.
+- git rebase -i --autosquash REF | Așază automat commit-urile fixup! și squash! lângă cele pe care le corectează.
+- git filter-branch | Rescrie în masă istoricul. Greu de folosit corect; se recomandă unealta externă git filter-repo.
+- git replace OBIECT ÎNLOCUITOR | Face Git să folosească un obiect în locul altuia, fără rescrierea istoricului.
+- git history | Experimental: rescrie istoricul prin operații simple, precum schimbarea mesajului unui commit.
+- git replay | Experimental: reaplică commit-uri pe o bază nouă fără working tree, inclusiv pe servere.
+@Anulare și recuperare
++ git restore FIȘIER | Aruncă schimbările din working tree care nu sunt în staging. Se pierd definitiv.
++ git restore --staged FIȘIER | Scoate fișierul din staging, dar păstrează modificările pe disc.
++ git restore --source=REF FIȘIER | Readuce fișierul la versiunea dintr-un anumit commit.
++ git reset [REF] | Mută branch-ul curent la alt commit și resetează indexul; fișierele rămân neatinse (--mixed).
++ git reset --soft REF | Mută doar branch-ul; schimbările rămân în staging.
++ git reset --mixed REF | Mută branch-ul și golește staging-ul; schimbările rămân pe disc. Este modul implicit.
++ git reset --hard REF | Mută branch-ul și suprascrie indexul și fișierele. Schimbările fără commit se pierd.
++ git revert REF | Creează un commit nou care inversează altul. Sigur pentru istoricul deja publicat.
++ git revert -m 1 REF | Inversează un merge commit, păstrând linia primului părinte.
++ git revert --continue | Continuă după rezolvarea conflictului.
++ git revert --abort | Renunță la revert și revine la starea dinainte.
++ git reflog | Jurnalul local al mutărilor lui HEAD. De aici recuperezi commit-uri „pierdute”.
+- git fsck --lost-found | Verifică integritatea repository-ului și găsește obiecte la care nu mai duce nicio referință.
+@Stash
++ git stash | Pune deoparte schimbările nesalvate și curăță working tree-ul, ca să poți schimba contextul.
++ git stash push -m "MESAJ" | Pune schimbările deoparte cu o descriere.
++ git stash -u | Include și fișierele untracked.
++ git stash list | Listează intrările din stash.
++ git stash show | Arată schimbările dintr-o intrare.
++ git stash pop | Aplică ultima intrare și o șterge din stash. La conflict, intrarea se păstrează.
++ git stash apply | Aplică intrarea, dar o păstrează în stash.
++ git stash drop | Șterge o intrare din stash.
++ git stash clear | Șterge toate intrările din stash.
+- git stash branch NUME | Creează un branch din commit-ul de origine și aplică stash-ul acolo.
+@Remote și colaborare
++ git remote | Listează repository-urile la distanță configurate.
++ git remote -v | Listează remote-urile împreună cu adresele lor.
+- git remote add NUME URL | Adaugă un repository la distanță.
+- git remote set-url NUME URL | Schimbă adresa unui remote.
+- git remote remove NUME | Elimină un remote din configurare.
++ git fetch | Descarcă noutățile de pe server și actualizează origin/*, fără să atingă branch-urile tale.
++ git fetch --prune | Șterge și referințele origin/* ale branch-urilor dispărute de pe server.
+- git fetch --all | Descarcă noutățile din toate remote-urile.
++ git pull | Face fetch, apoi integrează schimbările în branch-ul curent, prin merge dacă nu ai configurat altfel.
++ git pull --rebase | Face fetch, apoi reaplică commit-urile tale peste cele de pe server.
++ git pull --ff-only | Actualizează doar dacă e posibil fast-forward; altfel refuză.
++ git push | Trimite commit-urile tale pe server. Refuză dacă serverul are commit-uri pe care nu le ai.
++ git push -u origin BRANCH | Trimite branch-ul și îi setează upstream-ul, ca apoi să ajungă git push.
++ git push --force-with-lease | Suprascrie branch-ul de pe server doar dacă nu s-a schimbat de la ultimul tău fetch.
++ git push --force | Suprascrie necondiționat branch-ul de pe server. Poate șterge munca altora.
++ git push --tags | Trimite toate tag-urile locale.
++ git push origin --delete BRANCH | Șterge un branch de pe server.
+- git request-pull REF URL | Generează un rezumat al schimbărilor, pentru a cere integrarea lor.
+- git ls-remote | Listează referințele de pe server fără să descarce commit-uri.
+- git submodule add URL CALE | Include alt repository ca subdirector, fixat la un anumit commit.
+- git submodule update --init --recursive | Descarcă submodulele la commit-urile înregistrate.
+@Tag-uri și diagnostic
++ git tag | Marchează commit-uri cu nume fixe, de obicei versiuni. Fără argumente, listează tag-urile.
++ git tag NUME [REF] | Creează un tag simplu (lightweight).
++ git tag -a NUME -m "MESAJ" | Creează un tag adnotat, cu autor, dată și mesaj. Recomandat pentru lansări.
++ git tag -d NUME | Șterge tag-ul local.
++ git bisect | Caută binar commit-ul care a introdus un bug.
++ git bisect start [RĂU] [BUN] | Pornește căutarea, opțional cu un commit rău și unul bun.
++ git bisect good | Marchează commit-ul curent ca bun.
++ git bisect bad | Marchează commit-ul curent ca defect.
++ git bisect reset | Încheie căutarea și te întoarce unde erai.
+- git bisect run SCRIPT | Automatizează căutarea, testând fiecare commit cu un script.
+- git notes add -m "TEXT" | Atașează o notă unui commit fără să îi schimbe ID-ul.
+- git verify-commit REF | Verifică semnătura criptografică a unui commit.
+- git verify-tag NUME | Verifică semnătura criptografică a unui tag.
+@Configurare și pornire
+- git init | Creează un repository Git nou în directorul curent.
+- git clone URL | Descarcă un repository cu tot istoricul și configurează origin.
+- git clone --depth 1 URL | Clonă superficială: doar cel mai recent commit. Mai rapidă.
+- git config | Citește sau setează opțiuni Git, pentru un repository sau global.
+- git config --global user.name "NUME" | Setează numele care apare în commit-urile tale.
+- git config --global user.email "EMAIL" | Setează emailul care apare în commit-urile tale.
+- git config --list | Listează configurația activă.
+- git sparse-checkout set CALE | Păstrează pe disc doar anumite directoare din proiect.
+- git hook run NUME | Rulează manual un hook Git.
++ git help | Afișează documentația. În simulator, listează comenzile acceptate.
+- git version | Afișează versiunea de Git instalată.
+- git gui | Interfață grafică simplă pentru commit-uri.
+- git citool | Interfață grafică pentru un singur commit.
+- gitk | Navigator grafic al istoricului.
+- git instaweb | Pornește local o interfață web pentru repository.
+- git gitweb | Interfață web pentru repository-uri, rulată pe un server.
+- git bugreport | Creează un raport cu informații utile pentru semnalarea unui bug în Git.
+- git diagnose | Generează o arhivă zip cu informații de diagnostic.
+- git scalar | Configurează Git pentru repository-uri foarte mari. Se rulează de obicei ca scalar.
+@Patch-uri, arhive și alte sisteme
+- git format-patch REF | Transformă commit-urile în fișiere patch, gata de trimis pe email.
+- git apply FIȘIER | Aplică un patch pe fișiere, fără să creeze commit.
+- git am FIȘIER | Aplică patch-uri primite pe email și creează commit-urile corespunzătoare.
+- git send-email FIȘIER | Trimite patch-uri prin email.
+- git imap-send | Încarcă patch-uri într-un folder IMAP.
+- git archive REF | Exportă fișierele unei versiuni ca arhivă tar sau zip, fără istoric.
+- git bundle create FIȘIER REF | Împachetează istoricul într-un fișier care poate fi clonat offline.
+- git quiltimport | Aplică o serie de patch-uri quilt.
+- git svn | Lucrează cu un repository Subversion prin Git.
+- git p4 | Importă din Perforce și trimite înapoi.
+- git cvsimport | Importă istoric din CVS.
+- git cvsexportcommit | Exportă un commit către CVS.
+- git cvsserver | Server care emulează CVS peste Git.
+- git archimport | Importă un repository GNU Arch.
+- git fast-export | Exportă istoricul într-un flux text, pentru migrări.
+- git fast-import | Importă rapid istoric dintr-un flux, pentru migrări.
+@Întreținere
+- git gc | Curăță obiectele inutile și comprimă repository-ul.
+- git maintenance start | Programează întreținerea automată a repository-ului.
+- git prune | Șterge obiectele la care nu mai duce nicio referință. De obicei o face git gc.
+- git prune-packed | Șterge obiectele libere care există deja în pachete.
+- git repack | Reîmpachetează obiectele pentru spațiu și viteză.
+- git pack-refs | Comprimă referințele într-un singur fișier.
+- git pack-redundant | Găsește pachete redundante. Învechită.
+- git count-objects -vH | Arată câte obiecte există și cât spațiu ocupă.
+- git commit-graph write | Scrie un index al istoricului care accelerează comenzile.
+- git multi-pack-index write | Creează un index comun pentru mai multe pachete.
+- git backfill | Descarcă obiectele lipsă într-o clonă parțială.
+- git for-each-repo --config=CHEIE COMANDĂ | Rulează o comandă Git în mai multe repository-uri.
+@Comenzi interne (plumbing)
+- git rev-parse REF | Transformă o referință în ID-ul complet al commit-ului.
+- git rev-list REF | Listează ID-urile commit-urilor accesibile dintr-o referință.
+- git merge-base A B | Găsește cel mai apropiat strămoș comun a două commit-uri.
+- git cherry UPSTREAM | Arată commit-urile tale care nu au încă echivalent în upstream.
+- git cat-file -p OBIECT | Afișează conținutul unui obiect Git: commit, tree, blob sau tag.
+- git hash-object FIȘIER | Calculează ID-ul unui conținut și, cu -w, îl salvează ca obiect.
+- git ls-files | Listează fișierele din index.
+- git ls-tree REF | Listează conținutul unui tree dintr-un commit.
+- git for-each-ref | Listează referințele într-un format configurabil, util în scripturi.
+- git show-ref | Listează referințele locale și ID-urile lor.
+- git symbolic-ref HEAD | Citește sau schimbă o referință simbolică, precum HEAD.
+- git update-ref REF ID | Modifică în siguranță commit-ul indicat de o referință.
+- git refs | Operații de nivel jos asupra stocării referințelor.
+- git name-rev ID | Găsește un nume simbolic pentru un commit.
+- git check-ignore -v FIȘIER | Arată ce regulă din .gitignore exclude un fișier.
+- git check-attr -a FIȘIER | Arată atributele din .gitattributes aplicate unui fișier.
+- git check-mailmap CONTACT | Arată numele canonic al unui contact, conform .mailmap.
+- git check-ref-format NUME | Verifică dacă un nume de referință este valid.
+- git diff-files | Compară working tree-ul cu indexul, în format pentru scripturi.
+- git diff-index REF | Compară un tree cu indexul sau cu working tree-ul.
+- git diff-tree A B | Compară două tree-uri.
+- git diff-pairs | Compară perechi de blob-uri primite la intrare.
+- git merge-tree A B | Calculează un merge fără să atingă fișierele sau indexul.
+- git merge-file A BAZĂ B | Face un merge în trei direcții între fișiere.
+- git merge-index | Rulează un program de merge pentru fișierele aflate în conflict.
+- git merge-one-file | Program ajutător standard, folosit cu git merge-index.
+- git read-tree TREE | Încarcă un tree în index.
+- git write-tree | Creează un obiect tree din index.
+- git commit-tree TREE -m "MESAJ" | Creează un obiect commit direct dintr-un tree.
+- git mktree | Construiește un tree din text în formatul ls-tree.
+- git mktag | Creează un obiect tag, cu validare suplimentară.
+- git update-index FIȘIER | Modifică direct indexul.
+- git checkout-index -a | Copiază fișiere din index în working tree.
+- git unpack-file BLOB | Scrie conținutul unui blob într-un fișier temporar.
+- git pack-objects NUME | Creează un pachet de obiecte.
+- git unpack-objects | Extrage obiectele dintr-un pachet.
+- git index-pack FIȘIER | Creează indexul unui pachet existent.
+- git show-index | Afișează conținutul indexului unui pachet.
+- git verify-pack -v FIȘIER | Verifică un pachet și îi listează obiectele.
+- git get-tar-commit-id | Extrage ID-ul commit-ului dintr-o arhivă creată cu git archive.
+- git patch-id | Calculează un ID stabil al schimbării, util pentru găsirea duplicatelor.
+- git last-modified | Experimental: arată când au fost modificate ultima dată fișierele.
+- git repo info | Oferă informații despre repository, pentru scripturi.
+- git format-rev | Experimental: formatează commit-uri la cerere.
+- git url-parse URL | Descompune o adresă Git în componente.
+- git var GIT_EDITOR | Afișează o variabilă logică Git.
+- git credential fill | Obține sau salvează credențiale prin programele configurate.
+- git credential-cache | Păstrează temporar parolele în memorie.
+- git credential-store | Păstrează parolele pe disc, necriptate.
+- git interpret-trailers | Adaugă sau citește rânduri precum Co-authored-by din mesaje.
+- git fmt-merge-msg | Generează mesajul unui merge commit.
+- git mailinfo | Extrage autorul, mesajul și patch-ul dintr-un email.
+- git mailsplit | Împarte o cutie poștală mbox în mesaje separate.
+- git stripspace | Elimină spațiile inutile dintr-un text.
+- git column | Afișează date pe coloane.
+- git sh-setup | Funcții comune pentru scripturile shell Git.
+- git sh-i18n | Funcții de traducere pentru scripturile shell Git.
+- git daemon | Server simplu pentru protocolul git://.
+- git http-backend | Partea de server pentru Git prin HTTP.
+- git fetch-pack | Descarcă obiecte din alt repository. Folosită intern de git fetch.
+- git send-pack | Trimite obiecte în alt repository. Folosită intern de git push.
+- git update-server-info | Pregătește fișiere ajutătoare pentru servere HTTP simple.
+@Referințe
++ HEAD | Commit-ul pe care te afli acum, de obicei prin branch-ul curent.
++ HEAD~2 | Mergi înapoi pe linia primului părinte: ~1 este părintele, ~2 bunicul.
++ HEAD^ | Primul părinte al commit-ului. Identic cu HEAD~1.
++ HEAD^2 | Al doilea părinte al unui merge commit, adică vârful branch-ului integrat.
++ HEAD@{1} | Unde era HEAD înainte de ultima mutare, conform reflog-ului.
++ ORIG_HEAD | Unde era HEAD înainte de o operație majoră, precum merge, rebase sau reset.
++ origin/main | Ultima poziție cunoscută a branch-ului main de pe server, actualizată de git fetch.
+@Doar în laborator
++ write FIȘIER TEXT | Creează sau rescrie un fișier. Comandă de laborator, nu există în Git.
++ append FIȘIER TEXT | Adaugă o linie la finalul unui fișier. Comandă de laborator.
++ delete FIȘIER | Șterge un fișier din working tree. Comandă de laborator.
++ cat FIȘIER | Afișează conținutul unui fișier.
++ ls | Listează fișierele din working tree.
++ test | Rulează „testele” simulate ale proiectului. Comandă de laborator.
++ resolve [ours|theirs|both] | Rezolvă rapid un conflict și îl marchează ca rezolvat. Comandă de laborator.
++ resolve ours | Rezolvă conflictele păstrând versiunea ta. Comandă de laborator.
++ resolve theirs | Rezolvă conflictele păstrând versiunea care se integrează. Comandă de laborator.
++ resolve both | Rezolvă conflictele păstrând ambele versiuni. Comandă de laborator.
++ undo | Anulează ultima mutare din laborator. Nu există în Git.
++ clear | Curăță terminalul.
++ help | Listează comenzile acceptate de simulator.
+`;
+/* MAJUSCULE, [opțional] și "text" sunt locuri de completat; HEAD~3 e literal */
+const isSlot = t => /^["[]/.test(t) || (/^[A-ZĂÂÎȘȚ]/.test(t) && !/^(HEAD|ORIG_HEAD)/.test(t));
+const words = c => c.replace(/"[^"]*"?/g, ' ').replace(/=\S*/g, ' ').split(/\s+/).filter(Boolean);
+const literal = t => !isSlot(t) && !/^(origin|HEAD|ORIG_HEAD)/.test(t);
+
+const items = []; let group = '';
+for (const line of DATA.trim().split('\n')) {
+  if (line[0] === '@') { group = line.slice(1); continue; }
+  const cut = line.indexOf(' | '), cmd = line.slice(2, cut), ref = group === 'Referințe';
+  const w = words(cmd), isGit = w[0] === 'git';
+  items.push({ cmd, desc: line.slice(cut + 3), sim: line[0] === '+', group, ref, isGit, name: isGit ? w[1] : w[0], keys: ref ? [] : w.slice(isGit ? 2 : 1).filter(literal) });
+}
+const byName = new Map();
+for (const it of items) { if (it.ref) continue; const k = (it.isGit ? 'git ' : '') + it.name; if (!byName.has(k)) byName.set(k, []); byName.get(k).push(it); }
+const REFS = [[/^ORIG_HEAD$/, 'ORIG_HEAD'], [/^HEAD$/, 'HEAD'], [/^[\w./-]+@\{\d+\}$/, 'HEAD@{1}'], [/^[\w./-]+\^2$/, 'HEAD^2'], [/^[\w./-]+\^$/, 'HEAD^'], [/^[\w./-]+~\d*$/, 'HEAD~2'], [/^origin\/main$/, 'origin/main']];
+
+/* text → { base, hit }: comanda generală și, dacă există, varianta cea mai specifică */
+function describe(text) {
+  const t = text.trim(); if (!t) return null;
+  const r = REFS.find(([re]) => re.test(t));
+  if (r) return { base: items.find(i => i.ref && i.cmd === r[1]), hit: null };
+  let w = words(t);
+  if (/^--\w/.test(t) && w.length === 1) { // opțiune singură: doar dacă aparține unei singure comenzi
+    const owners = [...byName.values()].filter(l => l.some(i => i.keys.includes(w[0])));
+    if (owners.length !== 1) return null;
+    w = ['git', owners[0][0].name, w[0]];
+  }
+  let list;
+  if (w[0] === 'git') { list = byName.get('git ' + w[1]); w = w.slice(2); }
+  else if (byName.has(w[0])) { list = byName.get(w[0]); w = w.slice(1); }
+  else { // formă scurtă, ca „stash pop”
+    list = byName.get('git ' + w[0]); w = w.slice(1);
+    if (list && !w.every(x => list.some(i => i.keys.includes(x)))) list = null;
+  }
+  if (!list) return null;
+  let hit = null;
+  for (const i of list) if (i.keys.length && i.keys.every(k => w.includes(k)) && (!hit || i.keys.length > hit.keys.length)) hit = i;
+  return { base: list[0], hit: hit === list[0] ? null : hit };
+}
+/* partea care se poate pune direct în terminal, până la primul loc de completat */
+function insertable(cmd) {
+  const out = [];
+  for (const t of cmd.split(' ')) {
+    if (isSlot(t)) return out.join(' ') + ' ';
+    if (t === 'origin/NUME') return [...out, 'origin/'].join(' ');
+    const eq = t.indexOf('=');
+    if (eq > 0) return [...out, t.slice(0, eq + 1)].join(' ');
+    out.push(t);
+  }
+  return out.join(' ');
+}
+const fold = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+for (const i of items) { i.fc = fold(i.cmd); i.fa = fold(`${i.cmd} ${i.desc} ${i.group}`); }
+function search(q, simOnly) {
+  const f = fold(q.trim()).replace(/\s+/g, ' '), parts = f.split(' ').filter(Boolean);
+  const bare = f.replace(/^git /, '');
+  const rank = i => i.name === bare || i.fc === f ? 0 : i.fc.replace(/^git /, '').startsWith(bare) ? 1 : parts.every(p => i.fc.includes(p)) ? 2 : 3;
+  const r = items.filter(i => (!simOnly || i.sim) && parts.every(p => i.fa.includes(p)));
+  return parts.length ? r.map(i => [rank(i), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]) : r;
+}
+return { items, describe, insertable, search };
+})();
+if (typeof module !== 'undefined') module.exports = GitCommands;
+</script>
+
+<script>
+/* ============================================================
    GIT ATLAS — interfața
    ============================================================ */
 (() => {
@@ -2594,10 +2993,43 @@ const tip = $('tip');
 function showTip(e, id) {
   const c = S.commits[id]; if (!c) return;
   tip.innerHTML = `<b>${esc(id)}</b> ${esc(c.msg)}<small>părinți: ${c.parents.length ? esc(c.parents.join(', ')) : '—'}<br>fișiere: ${esc(Object.keys(c.files).join(', ') || '—')}</small>`;
-  tip.classList.add('on'); moveTip(e);
+  tip.classList.remove('cmdtip'); tip.classList.add('on'); moveTip(e);
 }
 function moveTip(e) { tip.style.left = Math.min(innerWidth - 270, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 16) + 'px'; }
 function hideTip() { tip.classList.remove('on'); }
+
+/* explicații la hover / focus pentru comenzi */
+const CMD_HOVER = '.cmd-h, #quick button, #solution button[data-c]';
+let tipFor = null;
+function showCmdTip(el) {
+  const d = GitCommands.describe(el.dataset.c || el.textContent); if (!d) return;
+  const { base, hit } = d, it = hit || base;
+  tip.innerHTML = `<b>${esc(base.cmd)}</b><p>${esc(base.desc)}</p>${hit ? `<div class="var"><b>${esc(hit.cmd)}</b><p>${esc(hit.desc)}</p></div>` : ''}${it.sim ? '' : '<small>Nu este simulată aici.</small>'}`;
+  tip.classList.add('cmdtip', 'on'); tipFor = el; el.setAttribute('aria-describedby', 'tip');
+  const r = el.getClientRects()[0] || el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px';
+  tip.style.top = (r.bottom + 8 + h > innerHeight && r.top - h - 8 > 0 ? r.top - h - 8 : r.bottom + 8) + 'px';
+}
+function hideCmdTip() { if (!tipFor) return; tipFor.removeAttribute('aria-describedby'); tipFor = null; hideTip(); }
+document.addEventListener('mouseover', e => { const el = e.target.closest?.(CMD_HOVER); if (el === tipFor) return; hideCmdTip(); if (el) showCmdTip(el); });
+document.addEventListener('focusin', e => { const el = e.target.closest?.('.cmd-h'); if (el) { hideCmdTip(); showCmdTip(el); } });
+document.addEventListener('focusout', hideCmdTip);
+document.addEventListener('keydown', hideCmdTip);
+document.addEventListener('scroll', hideCmdTip, true);
+$('quick').addEventListener('click', hideCmdTip);
+document.documentElement.addEventListener('mouseleave', hideCmdTip);
+
+/* marchează comenzile recunoscute dintr-un fragment de pagină */
+function markCmds(root) {
+  root.querySelectorAll('pre').forEach(p => {
+    p.innerHTML = p.innerHTML.split('\n').map(l => {
+      const [, cmd, rest] = l.match(/^(.*?)(\s+#.*|\s*)$/);
+      return /^(git|write|append) /.test(cmd) ? `<span class="cmd-h">${cmd}</span>${rest}` : l;
+    }).join('\n');
+  });
+  root.querySelectorAll('code').forEach(c => { if (GitCommands.describe(c.textContent)) c.classList.add('cmd-h'); });
+  root.querySelectorAll('.cmd-h').forEach(c => { c.tabIndex = 0; });
+}
 function insertToken(t) { const i = $('cmd'); const v = i.value; i.value = v + (v && !v.endsWith(' ') ? ' ' : '') + t + ' '; i.focus(); }
 
 /* ============================================================
@@ -2813,7 +3245,7 @@ function renderGoals(animate) {
   const shown = ok.map((v, i) => pre[i] ? v && coreDone : v);
   const cls = i => `goal${pre[i] ? ' keep' : ''}${shown[i] ? ' ok' : ''}${pre[i] && !ok[i] && coreDone ? ' broken' : ''}`;
   const title = i => pre[i] ? ' title="Condiție finală: se verifică după ce restul obiectivelor sunt îndeplinite."' : '';
-  if (!animate || ul.children.length !== ok.length) ul.innerHTML = lesson.goals.map((g, i) => `<li class="${cls(i)}"${title(i)}><span class="box">${check}</span><span>${g.t}</span></li>`).join('');
+  if (!animate || ul.children.length !== ok.length) ul.innerHTML = lesson.goals.map((g, i) => `<li class="${cls(i)}"${title(i)}><span class="box">${check}</span><span>${g.t}</span></li>`).join(''), markCmds(ul);
   else ok.forEach((v, i) => { const li = ul.children[i]; const was = li.classList.contains('ok'); li.className = cls(i); if (shown[i] && !was) { void li.offsetWidth; li.classList.add('flash'); } });
   lastOk = ok;
   return ok;
@@ -2826,6 +3258,7 @@ function renderPar() {
 function renderHints() {
   const r = sess(), hs = lesson.hints || [];
   $('hints').innerHTML = hs.slice(0, r.hints).map((h, i) => `<div class="hint"><b>Indiciu ${i + 1}.</b> ${h}</div>`).join('');
+  markCmds($('hints'));
   $('hintBtn').textContent = r.hints >= hs.length ? '💡 Toate indiciile' : `💡 Indiciu (${r.hints + 1}/${hs.length})`;
   $('hintBtn').disabled = r.hints >= hs.length;
   if (r.revealed && lesson.solution?.length) {
@@ -2952,6 +3385,7 @@ function renderQuiz() {
     <div class="qopts">${item.opts.map((o, i) => `<button class="qopt${picked.includes(i) ? (i === item.a ? ' right' : ' wrong') : ''}" data-o="${i}"${solved || picked.includes(i) ? ' disabled' : ''}><b>${'ABCD'[i]}</b><span>${o}</span></button>`).join('')}</div>
     ${picked.length ? `<div class="qwhy">${solved ? '✓ <b>Corect.</b> ' : '✗ <b>Nu chiar.</b> Mai încearcă. '}${solved ? item.why : ''}</div>` : ''}
     <div class="qfoot"><small style="color:var(--muted)">Tastele <kbd>1</kbd>–<kbd>4</kbd> aleg un răspuns${solved ? ', <kbd>Enter</kbd> continuă' : ''}</small>${solved ? `<button class="btn primary" data-q="adv">${q.i + 1 < Q.length ? 'Întrebarea următoare →' : 'Vezi rezultatul'}</button>` : ''}</div></div></div>`;
+  if (solved) box.querySelectorAll('h3, .qwhy').forEach(markCmds); // abia după răspuns, ca să nu dea indicii
   if (solved) setTimeout(() => box.querySelector('[data-q=adv]')?.focus(), 50);
 }
 $('quizStage').addEventListener('click', e => {
@@ -3040,8 +3474,9 @@ function render() {
   const r = sess(); S = r.state;
   $('kicker').innerHTML = kickerHTML();
   $('title').textContent = lesson.title; $('subtitle').textContent = lesson.sub;
-  $('task').textContent = lesson.task;
+  $('task').innerHTML = esc(lesson.task).replace(/\bgit [a-z][a-z-]*/g, m => GitCommands.describe(m) ? `<span class="cmd-h">${m}</span>` : m);
   $('theory').innerHTML = lesson.body;
+  markCmds($('task')); markCmds($('theory'));
   $('prevBtn').disabled = !prevLesson(); $('nextBtn').disabled = !nextLesson();
   $('mission').querySelector('.mission-actions').style.display = lesson.kind === 'sandbox' ? 'none' : '';
   renderHints(); renderTerm();
@@ -3098,14 +3533,54 @@ const HELP = {
     ['git fetch · pull [--rebase] · push [-u] [--force-with-lease]', 'Remote origin'], ['git tag [-a] · bisect', 'Lansări și diagnostic'],
     ['HEAD~2 · main^ · HEAD^2 · HEAD@{1} · ORIG_HEAD', 'Referințe'], ['write · append · delete · cat · ls · test · resolve · undo · clear', 'Doar laborator']
   ].map(([a, b]) => `<tr><td><code>${a}</code></td><td>${b}</td></tr>`).join('')}</table>`,
-  keys: `<table class="cmd-table"><tr><td><kbd>/</kbd></td><td>focus pe terminal</td></tr><tr><td><kbd>Tab</kbd></td><td>completează comenzi, branch-uri, fișiere</td></tr><tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>istoricul comenzilor</td></tr><tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>curăță terminalul</td></tr><tr><td><kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd></td><td>lecția anterioară / următoare</td></tr><tr><td><kbd>?</kbd></td><td>acest ghid</td></tr><tr><td><kbd>Esc</kbd></td><td>închide ferestrele</td></tr><tr><td><kbd>1</kbd>–<kbd>4</kbd>, <kbd>Enter</kbd></td><td>răspunsuri la quiz</td></tr></table>`
+  keys: `<table class="cmd-table"><tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>lista cu toate comenzile Git</td></tr><tr><td><kbd>/</kbd></td><td>focus pe terminal</td></tr><tr><td><kbd>Tab</kbd></td><td>completează comenzi, branch-uri, fișiere</td></tr><tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>istoricul comenzilor</td></tr><tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>curăță terminalul</td></tr><tr><td><kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd></td><td>lecția anterioară / următoare</td></tr><tr><td><kbd>?</kbd></td><td>acest ghid</td></tr><tr><td><kbd>Esc</kbd></td><td>închide ferestrele</td></tr><tr><td><kbd>1</kbd>–<kbd>4</kbd>, <kbd>Enter</kbd></td><td>răspunsuri la quiz</td></tr></table>`
 };
 function showHelp(tab = 'how') {
   document.querySelectorAll('#helpTabs .chip').forEach(c => c.classList.toggle('on', c.dataset.h === tab));
   const h = HELP[tab]; $('helpBody').innerHTML = typeof h === 'function' ? h() : h;
+  if (tab === 'how') markCmds($('helpBody'));
 }
 $('helpTabs').addEventListener('click', e => { const b = e.target.closest('[data-h]'); if (b) showHelp(b.dataset.h); });
 $('helpBtn').onclick = () => { showHelp(); openModal('help'); };
+
+/* ---------- lista de comenzi ---------- */
+let clSim = false, clRows = [];
+const canInsert = i => i.sim && !i.ref && lesson.kind !== 'quiz';
+function renderCmds() {
+  const q = $('clSearch').value; let group = '';
+  clRows = GitCommands.search(q, clSim);
+  $('clList').innerHTML = clRows.map((i, n) => {
+    const h = !q.trim() && i.group !== group ? `<h3>${esc(group = i.group)}</h3>` : '';
+    return `${h}<button type="button" class="cl-row" data-n="${n}"><code>${esc(i.cmd)}</code><span>${esc(i.desc)}${i.sim ? '' : ' <em>nu e simulată</em>'}</span></button>`;
+  }).join('') || '<div class="cl-empty">Nicio comandă găsită. Încearcă alt cuvânt sau alege „Toate”.</div>';
+  $('clCount').textContent = clRows.length === 1 ? '1 rezultat' : `${clRows.length}${clRows.length % 100 >= 20 || (clRows.length && clRows.length % 100 === 0) ? ' de' : ''} rezultate`;
+  $('clList').scrollTop = 0;
+}
+function openCmds() {
+  $('clSearch').value = ''; renderCmds();
+  $('clFoot').textContent = lesson.kind === 'quiz' ? 'Click pe o comandă o copiază.' : 'Click pune comanda în terminal, fără să o ruleze. Cele nesimulate și referințele se copiază.';
+  openModal('cmds');
+}
+async function pickCmd(i) {
+  if (!i) return;
+  if (canInsert(i)) { closeModal('cmds'); $('cmd').value = GitCommands.insertable(i.cmd); $('cmd').focus(); return; }
+  try { await navigator.clipboard.writeText(i.cmd); toast(`Copiat: <code>${esc(i.cmd)}</code>`); } catch { toast('Copierea nu este permisă de browser.'); }
+}
+$('cmdsBtn').onclick = openCmds;
+$('clSearch').addEventListener('input', renderCmds);
+$('clBar').addEventListener('click', e => {
+  const b = e.target.closest('[data-sim]'); if (!b) return;
+  clSim = !!b.dataset.sim;
+  $('clBar').querySelectorAll('.chip').forEach(c => { c.classList.toggle('on', c === b); c.setAttribute('aria-pressed', c === b); });
+  renderCmds();
+});
+$('clList').addEventListener('click', e => { const b = e.target.closest('.cl-row'); if (b) pickCmd(clRows[+b.dataset.n]); });
+$('cmds').addEventListener('keydown', e => {
+  const rows = [...$('clList').querySelectorAll('.cl-row')], at = rows.indexOf(document.activeElement), inSearch = e.target === $('clSearch');
+  if (e.key === 'Enter' && inSearch) { e.preventDefault(); if ($('clSearch').value.trim()) pickCmd(clRows[0]); }
+  else if (e.key === 'ArrowDown' && (inSearch || at >= 0)) { e.preventDefault(); rows[Math.min(rows.length - 1, at + 1)]?.focus(); }
+  else if (e.key === 'ArrowUp' && at >= 0) { e.preventDefault(); (rows[at - 1] || $('clSearch')).focus(); }
+});
 
 /* ---------- bun venit ---------- */
 const PATHS = [['🌱', 'Sunt începător', 'Cele trei zone, primul commit', 'zones', 1], ['🌿', 'Știu add & commit', 'Branch-uri și merge', 'branch', 1], ['⚔️', 'Folosesc Git zilnic', 'Conflicte, rebase, remote', 'conflict', 2], ['🚀', 'Vreau provocări', 'Rebase interactiv, bisect, hotfix', 'pick', 4]];
@@ -3121,6 +3596,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (openModals.includes('success') && e.key === 'Enter' && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); $('sNext').style.display !== 'none' ? $('sNext').click() : $('sStay').click(); return; }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k' && (!openModals.length || openModals.includes('cmds'))) { e.preventDefault(); if (openModals.length) $('clSearch').select(), $('clSearch').focus(); else openCmds(); return; }
   if (openModals.length) return;
   if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); const n = nextLesson(); if (n) select(n.id); return; }
   if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); const p = prevLesson(); if (p) select(p.id); return; }
